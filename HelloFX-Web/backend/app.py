@@ -629,3 +629,35 @@ def waste_summary():
         "waste_rate": round(wasted / total, 3) if total else 0.0,
         "most_wasted": top,
     }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Photo -> pantry  (PyTorch image classifier, see vision.py and ml/train.py)
+# ═════════════════════════════════════════════════════════════════════════════
+import vision
+from fastapi import File, UploadFile
+
+MAX_UPLOAD = 8 * 1024 * 1024  # 8 MB is plenty for a phone photo
+
+@app.get("/api/vision/info")
+def vision_info():
+    """Is the model usable, and how accurate was it on held-out test images?"""
+    try:
+        vision._load()
+        available = True
+    except vision.VisionUnavailable:
+        available = False
+    return {"available": available, "metrics": vision.model_info()}
+
+@app.post("/api/vision/classify")
+async def vision_classify(file: UploadFile = File(...)):
+    """Upload a photo of food; get back the model's top guesses."""
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(status_code=413, detail="Image too large (max 8 MB)")
+    try:
+        return {"predictions": vision.classify(data)}
+    except vision.VisionUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

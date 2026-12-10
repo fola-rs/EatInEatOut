@@ -8,6 +8,30 @@ Every push to `dev` gets an entry here. Each entry has:
 
 Newest first.
 
+## Push 4 — Photo-to-pantry plumbing, README, optional ML requirements
+
+**Human note.** Adds the "Photograph Food" page and the backend endpoints
+behind it (`/api/vision/info`, `/api/vision/classify`), plus `ml/train.py`
+(transfer learning: frozen ImageNet ResNet-18 + a trained linear head on 36
+fruit/veg classes, evaluated on a held-out test split). PyTorch is *optional*:
+without it the endpoint returns 503 with a clear message and the rest of the
+app is unaffected. The accuracy number is **not claimed here** – it will be
+recorded in `ml/metrics.json` only after the training run finishes.
+
+**Code tour**
+- `backend/vision.py` – lazy-imports torch, caches the loaded model,
+  `classify()` returns top-5 with confidences.
+- `backend/ml/train.py` – extracts features once, trains the head with a
+  validation split for early stopping, touches the test set once at the end.
+- `frontend/src/pages/Scan.js` – uploads via `FormData`, shows guesses with
+  tick boxes (user confirms), then POSTs to the pantry.
+- `requirements.txt` gained `python-multipart` + `pillow`; torch lives in
+  `requirements-ml.txt` so CI stays fast.
+
+**AI-assisted?** Yes – written with Claude's help.
+
+---
+
 ## Push 3 — Screens for recipes, planner, grocery list and waste tracker
 
 **Human note.** The app now has the whole loop on screen. Home menu is ordered

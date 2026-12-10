@@ -1,0 +1,6 @@
+# Optional: only needed to TRAIN the model or to serve /api/vision/classify.
+# Kept separate so CI and quick demos don't download ~200 MB of PyTorch.
+# CPU build:  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+pyarrow   # reads the parquet training data

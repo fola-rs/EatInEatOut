@@ -1,4 +1,6 @@
 fastapi
 uvicorn[standard]
-httpx        # used by FastAPI's TestClient to make requests in tests
-pytest       # the test runner
+python-multipart   # needed by FastAPI to accept file uploads (fridge photos)
+pillow             # image decoding for the vision endpoint
+httpx              # used by FastAPI's TestClient to make requests in tests
+pytest             # the test runner

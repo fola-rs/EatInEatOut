@@ -144,3 +144,17 @@ def test_waste_tracker_logs_used_vs_wasted():
         after = client.get("/api/waste/summary").json()
         assert after["wasted"] == before["wasted"] + 1
         assert after["used"] == before["used"] + 1
+
+
+def test_vision_endpoint_degrades_gracefully_without_a_model(monkeypatch):
+    # Simulate "torch/model not available" so this test passes in CI as well as locally.
+    import vision
+
+    def boom(*a, **k):
+        raise vision.VisionUnavailable("no model")
+    monkeypatch.setattr(vision, "_load", boom)
+    monkeypatch.setattr(vision, "classify", boom)
+    with TestClient(app) as client:
+        assert client.get("/api/vision/info").json()["available"] is False
+        r = client.post("/api/vision/classify", files={"file": ("x.jpg", b"not an image", "image/jpeg")})
+        assert r.status_code == 503

@@ -9,6 +9,7 @@ import RecipeDetail from "./pages/RecipeDetail";
 import MealPlan from "./pages/MealPlan";
 import Grocery from "./pages/Grocery";
 import Waste from "./pages/Waste";
+import Scan from "./pages/Scan";
 
 // Each <Route> maps a URL to a page component. ":id" is a URL parameter that
 // RecipeDetail reads with useParams().
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/plan" element={<MealPlan />} />
         <Route path="/grocery" element={<Grocery />} />
         <Route path="/waste" element={<Waste />} />
+        <Route path="/scan" element={<Scan />} />
       </Routes>
     </BrowserRouter>
   );
