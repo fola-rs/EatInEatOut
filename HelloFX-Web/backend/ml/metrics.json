@@ -1,0 +1,13 @@
+{
+  "model": "ResNet-18 (ImageNet pretrained), layer3+layer4 fine-tuned + new linear head",
+  "num_classes": 36,
+  "train_images": 2135,
+  "val_images": 357,
+  "test_images": 623,
+  "val_accuracy": 0.8459,
+  "test_accuracy": 0.8491,
+  "test_top5_accuracy": 0.9663,
+  "epochs": 20,
+  "seed": 42,
+  "train_seconds": 845
+}

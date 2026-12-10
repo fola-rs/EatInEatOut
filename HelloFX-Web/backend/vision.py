@@ -1,7 +1,6 @@
 """Food photo classifier used by POST /api/vision/classify.
 
-The model is trained offline by ml/train.py; the small trained head is saved to
-ml/head.pt (the ImageNet backbone is downloaded once by torchvision and cached).  Torch is
+The model is trained offline by ml/train.py; the trained weights are saved to ml/head.pt.  Torch is
 an OPTIONAL dependency (it is ~200 MB), so it is imported lazily: if torch or
 the model file is missing, the rest of the API still works and this endpoint
 answers 503 with an explanation instead of crashing the whole server.
@@ -34,11 +33,15 @@ def _load():
 
     ckpt = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
     classes = ckpt["classes"]
-    # Same architecture as training: frozen pretrained ResNet-18 + our trained head.
-    backbone = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
-    backbone.fc = torch.nn.Identity()
-    head = torch.nn.Linear(ckpt["feature_dim"], len(classes))
-    head.load_state_dict(ckpt["head"])
+    # Same architecture as ml/train.py: ResNet-18 trunk + linear head.  The saved
+    # state contains every weight (including the fine-tuned layer4), so no
+    # pretrained download is needed at serving time.
+    body = models.resnet18(weights=None)
+    body.fc = torch.nn.Identity()
+    head = torch.nn.Linear(512, len(classes))
+    body.load_state_dict({k[5:]: v for k, v in ckpt["state"].items() if k.startswith("body.")})
+    head.load_state_dict({k[5:]: v for k, v in ckpt["state"].items() if k.startswith("head.")})
+    backbone = body
     backbone.eval(); head.eval()
     tf = transforms.Compose([
         transforms.Resize(256), transforms.CenterCrop(224), transforms.ToTensor(),

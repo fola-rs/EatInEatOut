@@ -8,6 +8,32 @@ Every push to `dev` gets an entry here. Each entry has:
 
 Newest first.
 
+## Push 5 — Trained image model (with honest numbers)
+
+**Human note.** The food-photo classifier is trained and committed
+(`backend/ml/head.pt`, 45 MB; metrics in `backend/ml/metrics.json`). Result on
+623 test photos the model never saw during training or epoch selection:
+**84.9% top-1 accuracy, 96.6% top-5** across 36 fruit/vegetable classes.
+That is *below* the "~90%" on the CV draft, so the CV should say what is true:
+"~85% top-1 / ~97% top-5 on a held-out test set" (or ~85%).
+
+How I got there, in order (each time the test set was only read at the end):
+1. Frozen ResNet-18 + linear head: 84.1% test (overfit).
+2. + fine-tune layer4 with crop/flip augmentation: 86.7% test, val 83.8%.
+3. + fine-tune layer3 too, 20 epochs: 84.9% test, val 84.6%.
+I kept #3 because it had the best *validation* score; picking #2 because its
+test score is higher would be choosing on the test set. The gap between #2 and
+#3 (about 2 points on 623 images) is within noise. The dataset also looks like
+scraped web photos with some label noise, which limits the ceiling.
+
+**Code tour:** `ml/train.py` (parallel decode+cache, augmentation, validation
+split, best-epoch selection), `vision.py` (loads `head.pt`, same preprocessing).
+A 12-photo spot check through the serving code got 12/12 right.
+
+**AI-assisted?** Yes – written with Claude's help; training run locally on CPU.
+
+---
+
 ## Push 4 — Photo-to-pantry plumbing, README, optional ML requirements
 
 **Human note.** Adds the "Photograph Food" page and the backend endpoints

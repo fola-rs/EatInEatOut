@@ -39,7 +39,7 @@ with one item expiring tomorrow, then visit **Find Recipes**.
 pip install -r backend/requirements-ml.txt     # CPU build of torch is fine
 python backend/ml/train.py                      # a few minutes on a laptop CPU
 ```
-The first run downloads ImageNet ResNet-18 weights (~45 MB). Without PyTorch the
+Training starts from ImageNet ResNet-18 weights (~45 MB, downloaded once). Without PyTorch the
 rest of the app works and the scan page explains the model is unavailable.
 Training data goes in `backend/ml/data/*.parquet` (git-ignored; Hugging Face
 "fruits and vegetables" dataset, 36 classes). Results are written to
