@@ -140,3 +140,17 @@ tr:hover td {
 }
 
 
+
+/* ── Added for Sprint 1: pantry edit/delete + expiry flags ────────────────── */
+.btn-sm { padding: 6px 12px; font-size: 0.85rem; margin-left: 6px; }
+.card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12); margin-bottom: 24px; }
+.form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 900px; }
+.form-row h2 { width: 100%; font-size: 1.1rem; }
+.form-row input, .form-row select { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+.banner { width: 100%; max-width: 900px; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; }
+.banner-warn { background: #fff3cd; border: 1px solid #ffe08a; color: #6b4e00; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: bold; }
+.badge-ok { background: #e8f5e9; color: #2e7d32; }
+.badge-soon { background: #fff3cd; color: #8a6100; }
+.badge-expired { background: #fdecea; color: #b71c1c; }
+td.actions { white-space: nowrap; }

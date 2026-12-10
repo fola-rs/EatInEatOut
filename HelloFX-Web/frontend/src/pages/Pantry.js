@@ -1,28 +1,32 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { api } from "../lib/api";
+import { expiryStatus } from "../lib/expiry";
 
-const API = "http://localhost:5000/api";
+// One blank form. Used for the initial state AND to reset after saving.
+const EMPTY_FORM = { name: "", category: "produce", quantity: 1, unit: "", expires_at: "" };
+
+const CATEGORIES = [
+  ["produce", "Produce"], ["dairy", "Dairy"], ["meat and fish", "Meat and Fish"],
+  ["dry goods", "Dry Goods"], ["frozen", "Frozen"], ["condiments", "Condiments"],
+  ["snacks", "Snacks"], ["other", "Other"],
+];
+const UNITS = ["", "g", "kg", "ml", "l", "tbsp", "tsp", "cup"];
 
 export default function Pantry() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const [form, setForm] = useState({
-    name: "",
-    category: "produce",
-    quantity: 1,
-    unit: "",
-    expires_at: "",
-  });
+  // ── State (React hooks) ────────────────────────────────────────────────
+  const [items, setItems] = useState([]);       // rows returned by the backend
+  const [loading, setLoading] = useState(true); // true while a fetch is in flight
+  const [error, setError] = useState(null);     // message to show if something failed
+  const [form, setForm] = useState(EMPTY_FORM); // the add/edit form's inputs
+  // null = we're adding a new item; a number = we're editing the item with that id
+  const [editingId, setEditingId] = useState(null);
 
   async function fetchItems() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API}/pantry`);
-      if (!res.ok) throw new Error("Failed to fetch pantry");
-      setItems(await res.json());
+      setItems(await api("/pantry"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -30,112 +34,137 @@ export default function Pantry() {
     }
   }
 
+  // [] = run once, when the page first appears
   useEffect(() => { fetchItems(); }, []);
 
-  async function addItem() {
-    await fetch(`${API}/pantry`, {
-      method: "POST",                                    // POST = create new data (GET = read, POST = create, PUT = update, DELETE = remove)
-      headers: { "Content-Type": "application/json" },  // tells the backend the body is JSON text, not a file or HTML form
-      body: JSON.stringify(form),                        // JSON.stringify converts the form object → a JSON string the backend can parse
-    });
-    fetchItems();                                        // re-fetch the list so the new item appears in the table immediately
-    setForm({ name: "", category: "produce", quantity: 1, unit: "", expires_at: "" }); // reset all fields to defaults after saving
+  // Add OR update, depending on whether we're in edit mode.
+  async function saveItem() {
+    setError(null);
+    // empty date string -> null so the backend stores "no expiry"
+    const body = { ...form, expires_at: form.expires_at || null };
+    try {
+      if (editingId === null) {
+        await api("/pantry", { method: "POST", body });
+      } else {
+        await api(`/pantry/${editingId}`, { method: "PUT", body });
+      }
+      setForm(EMPTY_FORM);
+      setEditingId(null);
+      fetchItems(); // refresh the table so the change shows immediately
+    } catch (err) {
+      setError(err.message); // e.g. "Name is required"
+    }
   }
+
+  // Copy the clicked row into the form and switch to edit mode.
+  function startEdit(item) {
+    setEditingId(item.id);
+    setForm({
+      name: item.name, category: item.category, quantity: item.quantity,
+      unit: item.unit, expires_at: item.expires_at || "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+  }
+
+  async function deleteItem(item) {
+    if (!window.confirm(`Remove ${item.name} from your pantry?`)) return;
+    try {
+      await api(`/pantry/${item.id}`, { method: "DELETE" });
+      fetchItems();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Items expiring within 3 days (or already expired) get a banner at the top.
+  const expiring = items.filter((i) => {
+    const s = expiryStatus(i.expires_at);
+    return s && s.level !== "ok";
+  });
 
   return (
     <div className="page">
       <h1 className="page-title">My Pantry</h1>
 
-      {/* ── Add-item form ── */}
-      <div style={{ marginBottom: 24 }}>
-        <h2>Add Item</h2>
+      {expiring.length > 0 && (
+        <div className="banner banner-warn" role="alert">
+          ⚠ Use soon: {expiring.map((i) => i.name).join(", ")}{" "}
+          <Link to="/recipes?use=expiring">→ find recipes</Link>
+        </div>
+      )}
 
-        {/* value= makes this a "controlled" input — React state is the source of truth, not the DOM */}
-        {/* onChange= fires on every keystroke; e.target.value is whatever the user just typed */}
+      {/* ── Add / edit form ── */}
+      <div className="card form-row">
+        <h2>{editingId === null ? "Add Item" : "Edit Item"}</h2>
+
+        {/* "Controlled" inputs: React state is the single source of truth.
+            value= shows the state, onChange= writes the user's typing back to it. */}
         <input
           placeholder="Name (required)"
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
         />
-
-        {/* <select> is controlled the same way as <input> — value= and onChange= */}
-        <select
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-        >
-          <option value="produce">Produce</option>
-          <option value="dairy">Dairy</option>
-          <option value="meat and fish">Meat and Fish</option>
-          <option value="dry goods">Dry Goods</option>
-          <option value="frozen">Frozen</option>
-          <option value="condiments">Condiments</option>
-          <option value="snacks">Snacks</option>
-          <option value="other">Other</option>
+        <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+          {CATEGORIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
-
-        {/* type="number" shows a numeric keyboard on mobile */}
-        {/* Number() converts the string "6" from e.target.value into the actual number 6 */}
+        {/* Number() turns the typed string "6" into the number 6 */}
         <input
-          type="number"
-          min="0"
-          value={form.quantity}
+          type="number" min="0" value={form.quantity}
           onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
         />
-
-        {/* empty string value "" means no unit — just a count */}
-        <select
-          value={form.unit}
-          onChange={(e) => setForm({ ...form, unit: e.target.value })}
-        >
-          <option value="">— (count)</option>
-          <option value="g">g</option>
-          <option value="kg">kg</option>
-          <option value="ml">ml</option>
-          <option value="l">l</option>
-          <option value="tbsp">tbsp</option>
-          <option value="tsp">tsp</option>
-          <option value="cup">cup</option>
+        <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+          {UNITS.map((u) => <option key={u} value={u}>{u || "— (count)"}</option>)}
         </select>
-
-        {/* type="date" renders a browser date picker; value is stored as a "YYYY-MM-DD" string */}
         <input
-          type="date"
-          value={form.expires_at}
+          type="date" value={form.expires_at}
           onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
         />
-
-        {/* onClick receives the function reference — addItem runs when the button is clicked */}
-        <button onClick={addItem}>Add to Pantry</button>
+        <button className="btn btn-green btn-sm" onClick={saveItem}>
+          {editingId === null ? "Add to Pantry" : "Save Changes"}
+        </button>
+        {editingId !== null && (
+          <button className="btn btn-grey btn-sm" onClick={cancelEdit}>Cancel</button>
+        )}
       </div>
 
       {loading && <p>Loading…</p>}
-      {error   && <p style={{ color: "red" }}>{error}</p>}
+      {error && <p style={{ color: "red" }}>{error}</p>}
 
       {!loading && !error && items.length === 0 && (
         <p style={{ color: "#777" }}>No items in your pantry yet.</p>
       )}
 
-      {!loading && !error && items.length > 0 && (
+      {!loading && items.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Category</th>
-              <th>Quantity</th>
-              <th>Unit</th>
-              <th>Expires</th>
+              <th>Name</th><th>Category</th><th>Quantity</th><th>Unit</th><th>Expires</th><th></th>
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>{item.name}</td>
-                <td>{item.category}</td>
-                <td>{item.quantity}</td>
-                <td>{item.unit}</td>
-                <td>{item.expires_at ?? "—"}</td>
-              </tr>
-            ))}
+            {items.map((item) => {
+              const status = expiryStatus(item.expires_at);
+              return (
+                <tr key={item.id}>
+                  <td>{item.name}</td>
+                  <td>{item.category}</td>
+                  <td>{item.quantity}</td>
+                  <td>{item.unit}</td>
+                  <td>
+                    {status ? <span className={`badge badge-${status.level}`}>{status.label}</span> : "—"}
+                  </td>
+                  <td className="actions">
+                    <button className="btn btn-blue btn-sm" onClick={() => startEdit(item)}>Edit</button>
+                    <button className="btn btn-red btn-sm" onClick={() => deleteItem(item)}>Delete</button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

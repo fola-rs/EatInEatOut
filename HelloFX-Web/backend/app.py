@@ -1,11 +1,18 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from contextlib import asynccontextmanager
 import sqlite3
 import os
 from datetime import datetime
+
+def _validate_date(v):
+    """Return v as 'YYYY-MM-DD', None for blank, or raise ValueError (-> HTTP 422)."""
+    if v is None or v == "":
+        return None
+    datetime.strptime(v, "%Y-%m-%d")  # raises ValueError if malformed
+    return v
 
 # ── Request body models ──────────────────────────────────────────────────────
 # FastAPI uses Pydantic models instead of request.get_json() to parse and
@@ -16,19 +23,32 @@ class ListCreate(BaseModel):
     title: str
     content: str
 
+# Field(...) adds constraints on top of the type: Pydantic rejects a negative
+# quantity or an over-long name with a 422 before our code ever runs.
+# The date validator makes sure expires_at is a real YYYY-MM-DD date (or empty).
 class PantryItemCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     category: str = "other"
-    quantity: float = 1
+    quantity: float = Field(default=1, ge=0)
     unit: str = ""
     expires_at: Optional[str] = None
 
+    @field_validator("expires_at")
+    @classmethod
+    def check_date(cls, v):
+        return _validate_date(v)
+
 class PantryItemUpdate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     category: str
-    quantity: float
+    quantity: float = Field(ge=0)
     unit: str
     expires_at: Optional[str] = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def check_date(cls, v):
+        return _validate_date(v)
 
 # ── App setup ────────────────────────────────────────────────────────────────
 
@@ -49,7 +69,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "grocery.db")
+# EATINEATOUT_DB lets the tests point at a throwaway database so they never
+# touch (or depend on) the developer's real pantry data.
+DB_PATH = os.environ.get(
+    "EATINEATOUT_DB", os.path.join(os.path.dirname(__file__), "grocery.db")
+)
 
 # ── Database helpers ─────────────────────────────────────────────────────────
 
@@ -175,13 +199,16 @@ def create_pantry_item(data: PantryItemCreate):
 @app.put("/api/pantry/{item_id}")
 def update_pantry_item(item_id: int, data: PantryItemUpdate):
     conn = get_db()
-    conn.execute(
+    cursor = conn.execute(
         # The 5 SET fields map to the first 5 ?s; item_id maps to the WHERE ?.
         "UPDATE pantry_items SET name=?, category=?, quantity=?, unit=?, expires_at=? WHERE id=?",
-        (data.name, data.category, data.quantity, data.unit, data.expires_at, item_id),
+        (data.name.strip(), data.category, data.quantity, data.unit, data.expires_at, item_id),
     )
     conn.commit()
+    changed = cursor.rowcount  # 0 means no row had that id
     conn.close()
+    if changed == 0:
+        raise HTTPException(status_code=404, detail="Pantry item not found")
     return {"message": "Pantry item updated successfully"}
 
 
@@ -189,13 +216,16 @@ def update_pantry_item(item_id: int, data: PantryItemUpdate):
 @app.delete("/api/pantry/{item_id}")
 def delete_pantry_item(item_id: int):
     conn = get_db()
-    conn.execute(
-        # The DELETE SQL statement removes the item with the specified id.  
+    cursor = conn.execute(
+        # The DELETE SQL statement removes the item with the specified id.
         "DELETE FROM pantry_items WHERE id=?",
         (item_id,)
     )
     conn.commit()
+    deleted = cursor.rowcount
     conn.close()
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail="Pantry item not found")
     return {"message": "Pantry item deleted successfully"}
 # ── Entry point ──────────────────────────────────────────────────────────────
 
