@@ -1,13 +1,14 @@
 {
-  "model": "ResNet-18 (ImageNet pretrained), layer3+layer4 fine-tuned + new linear head",
-  "num_classes": 36,
-  "train_images": 2135,
-  "val_images": 357,
-  "test_images": 623,
-  "val_accuracy": 0.8459,
-  "test_accuracy": 0.8491,
-  "test_top5_accuracy": 0.9663,
-  "epochs": 20,
-  "seed": 42,
-  "train_seconds": 845
+  "model": "ConvNeXt-Tiny (frozen) + five two-layer networks voting",
+  "num_classes": 52,
+  "train_images": 7795,
+  "val_images": 1771,
+  "test_images": 562,
+  "test_accuracy": 0.9591,
+  "test_top5_accuracy": 0.9947,
+  "val_accuracy": 0.9746,
+  "new_photo_test_images": 1422,
+  "new_photo_test_accuracy": 0.981,
+  "epochs": 35,
+  "seed": 42
 }
