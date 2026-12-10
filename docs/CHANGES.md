@@ -8,6 +8,35 @@ Every push to `dev` gets an entry here. Each entry has:
 
 Newest first.
 
+## Push 3 — Screens for recipes, planner, grocery list and waste tracker
+
+**Human note.** The app now has the whole loop on screen. Home menu is ordered
+as: 1 Pantry → 2 Find Recipes → 3 Plan My Week → 4 Grocery List. Recipes has a
+"Suggested for my pantry" tab (shows e.g. *You have 3/4 ingredients*, what's
+missing, and a badge if it uses up food about to expire) and a search tab with
+a dietary filter. A recipe page lets you change servings with +/− and the
+quantities and nutrition rescale. The planner shows a 7-day grid; "Auto-fill"
+picks dinners, "Make grocery list" builds the shopping list minus what you
+own. On the grocery page you tick things off, and "Done shopping" moves the
+ticked items into your pantry.
+
+**Code tour**
+- `frontend/src/pages/Recipes.js` – `useEffect` with a `cancelled` flag so a
+  slow response can't overwrite a newer search.
+- `RecipeDetail.js` – servings stepper stores `servings` in state; the effect
+  refetches `/recipes/:id?servings=N`, so the server owns the maths.
+- `MealPlan.js` – `useCallback` + `useEffect` to load a week; week navigation
+  just shifts `start` by ±7 days.
+- `Grocery.js` – *optimistic update*: the tick flips instantly, the PATCH goes
+  in the background, and the list reloads to roll back if it fails.
+- `Waste.js`, `App.js` (routes), `Home.js` (menu), `App.css`.
+- `Features.test.js` – 5 Jest tests using a small fake `fetch` router.
+
+**AI-assisted?** Yes – written with Claude's help; 9 Jest tests + production
+build pass.
+
+---
+
 ## Push 2 — Backend for recipes, planner, grocery list, waste tracker
 
 **Human note.** This push is all API – no screens yet (those are next). The

@@ -1,28 +1,33 @@
 import React from "react";
 import { Link } from "react-router-dom";
 
+// Menu order follows the app's core loop:
+// log food -> find recipes -> plan the week -> buy only what's missing.
+const LINKS = [
+  ["/pantry", "1. My Pantry", "btn-green"],
+  ["/recipes", "2. Find Recipes", "btn-blue"],
+  ["/plan", "3. Plan My Week", "btn-orange"],
+  ["/grocery", "4. Grocery List", "btn-green"],
+  ["/waste", "Food Waste Tracker", "btn-grey"],
+  ["/create", "Quick Note List", "btn-grey"],
+  ["/load", "Saved Note Lists", "btn-grey"],
+];
+
 export default function Home() {
   return (
     <div className="page">
       <h1 className="page-title">
-        Welcome to GroceryNotes
+        EatInEatOut
         <br />
         <span style={{ fontSize: "1rem", fontWeight: "normal", color: "#555" }}>
-          Your Smart Shopping Assistant
+          Cook from what you have. Buy only what's missing.
         </span>
       </h1>
 
       <div className="nav-buttons">
-        <Link to="/create" className="btn btn-green" style={{ textAlign: "center" }}>
-          Create List
-        </Link>
-        <Link to="/load" className="btn btn-blue" style={{ textAlign: "center" }}>
-          Load List
-        </Link>
-        <Link to="/pantry" className="btn btn-green" style={{ textAlign: "center" }}>
-          My Pantry
-        </Link>
-
+        {LINKS.map(([to, label, color]) => (
+          <Link key={to} to={to} className={`btn ${color}`} style={{ textAlign: "center" }}>{label}</Link>
+        ))}
       </div>
     </div>
   );

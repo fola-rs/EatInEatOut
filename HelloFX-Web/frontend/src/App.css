@@ -154,3 +154,30 @@ tr:hover td {
 .badge-soon { background: #fff3cd; color: #8a6100; }
 .badge-expired { background: #fdecea; color: #b71c1c; }
 td.actions { white-space: nowrap; }
+
+/* ── Sprint 2/3 pages: recipes, planner, grocery list, waste ──────────────── */
+.muted { color: #777; font-size: 0.85rem; }
+.banner-ok { background: #e8f5e9; border: 1px solid #a5d6a7; color: #1b5e20; }
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; width: 100%; max-width: 1000px; }
+.recipe-card { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; margin-bottom: 0; }
+.recipe-card:hover { box-shadow: 0 3px 10px rgba(0,0,0,.2); }
+.tag { background: #eef; border-radius: 10px; padding: 1px 8px; font-size: .75rem; margin-right: 4px; }
+.meter { background: #e0e0e0; height: 8px; border-radius: 4px; overflow: hidden; }
+.meter > div { background: #4caf50; height: 100%; }
+.detail { width: 100%; max-width: 700px; }
+.detail h3 { margin: 16px 0 6px; }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.ingredients { list-style: none; }
+.ing-have { color: #2e7d32; } .ing-partial { color: #b26a00; } .ing-missing { color: #b71c1c; }
+table.plan td, table.plan th { padding: 8px 12px; vertical-align: top; }
+.btn-x { background: none; border: none; color: #b71c1c; cursor: pointer; margin-left: 6px; font-size: 1rem; }
+.shopping { list-style: none; width: 100%; max-width: 500px; margin-bottom: 12px; }
+.shopping li { display: flex; justify-content: space-between; background: #fff; padding: 12px 14px; margin-bottom: 6px; border-radius: 6px; }
+.shopping label { display: flex; align-items: center; gap: 12px; font-size: 1.1rem; cursor: pointer; flex: 1; }
+.shopping input[type=checkbox] { width: 22px; height: 22px; }
+.shopping li.done span { text-decoration: line-through; color: #999; }
+.shopping small { color: #777; margin-left: auto; }
+.stats { display: flex; gap: 24px; margin: 12px 0; }
+.stats div { display: flex; flex-direction: column; align-items: center; }
+.stats strong { font-size: 1.8rem; }
+.dropzone { border: 2px dashed #aaa; border-radius: 8px; padding: 24px; text-align: center; }
