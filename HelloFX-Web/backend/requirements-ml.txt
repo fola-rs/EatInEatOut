@@ -3,4 +3,6 @@
 # CPU build:  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 torch
 torchvision
+timm      # the pretrained ConvNeXt model
+transformers  # the item finder (D-FINE)
 pyarrow   # reads the parquet training data
