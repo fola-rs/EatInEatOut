@@ -632,7 +632,7 @@ def waste_summary():
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Photo -> pantry  (PyTorch image classifier, see vision.py and ml/train.py)
+# Photo -> pantry  (PyTorch image classifier, see vision.py and ml/EatInEatOut_food_model.ipynb)
 # ═════════════════════════════════════════════════════════════════════════════
 import vision
 from fastapi import File, UploadFile
@@ -649,14 +649,29 @@ def vision_info():
         available = False
     return {"available": available, "metrics": vision.model_info()}
 
-@app.post("/api/vision/classify")
-async def vision_classify(file: UploadFile = File(...)):
-    """Upload a photo of food; get back the model's top guesses."""
+async def _read_photo(file):
     data = await file.read()
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="Image too large (max 8 MB)")
+    return data
+
+@app.post("/api/vision/classify")
+async def vision_classify(file: UploadFile = File(...)):
+    """Upload a photo of one food; get back the model's top guesses."""
+    data = await _read_photo(file)
     try:
         return {"predictions": vision.classify(data)}
+    except vision.VisionUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/vision/scan")
+async def vision_scan(file: UploadFile = File(...)):
+    """Upload a photo of several foods (a fridge shelf, a shopping bag); get back each one found."""
+    data = await _read_photo(file)
+    try:
+        return {"items": vision.scan(data)}
     except vision.VisionUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:

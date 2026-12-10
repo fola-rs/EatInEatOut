@@ -158,3 +158,32 @@ def test_vision_endpoint_degrades_gracefully_without_a_model(monkeypatch):
         assert client.get("/api/vision/info").json()["available"] is False
         r = client.post("/api/vision/classify", files={"file": ("x.jpg", b"not an image", "image/jpeg")})
         assert r.status_code == 503
+
+
+def test_scan_endpoint_degrades_gracefully_without_a_model(monkeypatch):
+    import vision
+
+    def boom(*a, **k):
+        raise vision.VisionUnavailable("no model")
+    monkeypatch.setattr(vision, "scan", boom)
+    with TestClient(app) as client:
+        r = client.post("/api/vision/scan", files={"file": ("x.jpg", b"not an image", "image/jpeg")})
+        assert r.status_code == 503
+
+
+def test_scan_endpoint_returns_every_food_found(monkeypatch):
+    import vision
+    found = [{"label": "apple", "count": 2, "confidence": 0.9, "alternatives": ["pear"],
+              "boxes": [[0, 0, 0.2, 0.2], [0.5, 0.5, 0.2, 0.2]]},
+             {"label": "carrot", "count": 1, "confidence": 0.8, "alternatives": [], "boxes": [[0.3, 0.3, 0.1, 0.1]]}]
+    monkeypatch.setattr(vision, "scan", lambda data: found)
+    with TestClient(app) as client:
+        r = client.post("/api/vision/scan", files={"file": ("x.jpg", b"photo", "image/jpeg")})
+        assert r.status_code == 200
+        assert [i["label"] for i in r.json()["items"]] == ["apple", "carrot"]
+
+
+def test_overlapping_boxes():
+    import vision
+    assert vision._overlap((0, 0, 10, 10), (0, 0, 10, 10)) == 1
+    assert vision._overlap((0, 0, 10, 10), (20, 20, 30, 30)) == 0
