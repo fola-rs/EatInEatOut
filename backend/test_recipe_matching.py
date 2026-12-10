@@ -1,5 +1,5 @@
 # Unit tests for the pure matching logic in recipes.py (no database needed).
-from recipes import names_match, analyse_recipe, to_base, aggregate_missing, scale_nutrition
+from recipe_matching import names_match, analyse_recipe, to_base, aggregate_missing, scale_nutrition
 
 RECIPE = {"ingredients": [
     {"name": "rice", "quantity": 200, "unit": "g"},

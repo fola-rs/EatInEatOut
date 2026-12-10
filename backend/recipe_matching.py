@@ -1,7 +1,7 @@
 """Pure functions for matching recipes against the pantry.
 
 No database or web code here – just data in, data out – so every function can
-be unit-tested directly (see test_recipes.py).
+be unit-tested directly (see test_recipe_matching.py).
 """
 import re
 

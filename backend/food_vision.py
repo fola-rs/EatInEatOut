@@ -1,10 +1,10 @@
 """Food photo classifier used by POST /api/vision/classify.
 
 Two models work together:
-  * the ITEM FINDER (ml/item_finder.pt) draws a box round each piece of food.  It is
+  * the ITEM FINDER (ml/food_locator.pt) draws a box round each piece of food.  It is
     D-FINE, pretrained on Objects365; we use it as it comes.
-  * the FOOD MODEL (ml/food_model.pt) names what is in each box.  It is trained in
-    Google Colab by ml/EatInEatOut_food_model.ipynb.
+  * the FOOD MODEL (ml/food_classifier.pt) names what is in each box.  It is trained in
+    Google Colab by ml/train_food_model_colab.ipynb.
 
 Torch is an OPTIONAL dependency (it is ~200 MB), so it is imported lazily: if torch or
 the model file is missing, the rest of the API still works and this endpoint
@@ -14,9 +14,9 @@ import io
 import json
 import os
 
-MODEL_PATH = os.environ.get("EATINEATOUT_MODEL", os.path.join(os.path.dirname(__file__), "ml", "food_model.pt"))
-FINDER_PATH = os.path.join(os.path.dirname(__file__), "ml", "item_finder.pt")
-META_PATH = os.path.join(os.path.dirname(__file__), "ml", "metrics.json")
+MODEL_PATH = os.environ.get("EATINEATOUT_MODEL", os.path.join(os.path.dirname(__file__), "ml", "food_classifier.pt"))
+FINDER_PATH = os.path.join(os.path.dirname(__file__), "ml", "food_locator.pt")
+META_PATH = os.path.join(os.path.dirname(__file__), "ml", "food_classifier_metrics.json")
 
 
 class VisionUnavailable(Exception):
@@ -27,7 +27,7 @@ _cache = {}  # loaded model is kept in memory so we only pay the load cost once
 
 
 def _build(torch):
-    """Rebuild the model from ml/food_model.pt: ConvNeXt ("eyes") + five small networks that vote."""
+    """Rebuild the model from ml/food_classifier.pt: ConvNeXt ("eyes") + five small networks that vote."""
     try:
         import timm
     except ImportError as e:
@@ -60,7 +60,7 @@ def _load():
     except ImportError as e:
         raise VisionUnavailable("PyTorch is not installed (pip install -r requirements-ml.txt).") from e
     if not os.path.exists(MODEL_PATH):
-        raise VisionUnavailable("No trained model found. Run ml/EatInEatOut_food_model.ipynb in Google Colab.")
+        raise VisionUnavailable("No trained model found. Run ml/train_food_model_colab.ipynb in Google Colab.")
     _cache["model"] = (torch, *_build(torch))
     return _cache["model"]
 
@@ -139,7 +139,7 @@ def _load_finder():
     except ImportError as e:
         raise VisionUnavailable("transformers is not installed (pip install -r requirements-ml.txt).") from e
     if not os.path.exists(FINDER_PATH):
-        raise VisionUnavailable("ml/item_finder.pt is missing.")
+        raise VisionUnavailable("ml/food_locator.pt is missing.")
     ckpt = torch.load(FINDER_PATH, map_location="cpu", weights_only=True)
     finder = DFineForObjectDetection(DFineConfig.from_dict(json.loads(ckpt["config"])))
     finder.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ckpt["state"].items()})

@@ -148,7 +148,7 @@ def test_waste_tracker_logs_used_vs_wasted():
 
 def test_vision_endpoint_degrades_gracefully_without_a_model(monkeypatch):
     # Simulate "torch/model not available" so this test passes in CI as well as locally.
-    import vision
+    import food_vision as vision
 
     def boom(*a, **k):
         raise vision.VisionUnavailable("no model")
@@ -161,7 +161,7 @@ def test_vision_endpoint_degrades_gracefully_without_a_model(monkeypatch):
 
 
 def test_scan_endpoint_degrades_gracefully_without_a_model(monkeypatch):
-    import vision
+    import food_vision as vision
 
     def boom(*a, **k):
         raise vision.VisionUnavailable("no model")
@@ -172,7 +172,7 @@ def test_scan_endpoint_degrades_gracefully_without_a_model(monkeypatch):
 
 
 def test_scan_endpoint_returns_every_food_found(monkeypatch):
-    import vision
+    import food_vision as vision
     found = [{"label": "apple", "count": 2, "confidence": 0.9, "alternatives": ["pear"],
               "boxes": [[0, 0, 0.2, 0.2], [0.5, 0.5, 0.2, 0.2]]},
              {"label": "carrot", "count": 1, "confidence": 0.8, "alternatives": [], "boxes": [[0.3, 0.3, 0.1, 0.1]]}]
@@ -184,6 +184,6 @@ def test_scan_endpoint_returns_every_food_found(monkeypatch):
 
 
 def test_overlapping_boxes():
-    import vision
+    import food_vision as vision
     assert vision._overlap((0, 0, 10, 10), (0, 0, 10, 10)) == 1
     assert vision._overlap((0, 0, 10, 10), (20, 20, 30, 30)) == 0

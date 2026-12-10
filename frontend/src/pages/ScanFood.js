@@ -8,7 +8,7 @@ import { api, API } from "../lib/api";
 // Below this the model isn't sure, so we leave the food unticked.
 const SURE = 0.5;
 
-export default function Scan() {
+export default function ScanFood() {
   const [available, setAvailable] = useState(true); // is the model installed on the server?
   const [preview, setPreview] = useState(null);     // local URL so the photo shows instantly
   const [items, setItems] = useState(null);         // null = no photo yet, [] = found nothing

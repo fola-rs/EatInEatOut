@@ -8,8 +8,8 @@ import sqlite3
 import os
 from datetime import datetime, date, timedelta
 
-import recipes as rx                      # pure matching / scaling logic
-from recipes_data import R as SEED_RECIPES  # bundled starter recipes
+import recipe_matching as rx                      # pure matching / scaling logic
+from seed_recipes import R as SEED_RECIPES  # bundled starter recipes
 
 def _validate_date(v):
     """Return v as 'YYYY-MM-DD', None for blank, or raise ValueError (-> HTTP 422)."""
@@ -632,9 +632,9 @@ def waste_summary():
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Photo -> pantry  (PyTorch image classifier, see vision.py and ml/EatInEatOut_food_model.ipynb)
+# Photo -> pantry  (PyTorch image classifier, see food_vision.py and ml/train_food_model_colab.ipynb)
 # ═════════════════════════════════════════════════════════════════════════════
-import vision
+import food_vision as vision  # (kept short: vision.scan(), vision.classify())
 from fastapi import File, UploadFile
 
 MAX_UPLOAD = 8 * 1024 * 1024  # 8 MB is plenty for a phone photo

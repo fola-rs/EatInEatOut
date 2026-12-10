@@ -7,7 +7,7 @@ const DIETS = ["", "vegetarian", "vegan", "gluten-free", "dairy-free"];
 // Two modes on one page:
 //   "Suggested" – ranked by what your pantry already covers
 //   "Search"    – free-text search over recipe names and ingredients
-export default function Recipes() {
+export default function RecipeSearch() {
   const [params] = useSearchParams(); // ?use=expiring comes from the pantry banner link
   const [mode, setMode] = useState("suggested");
   const [query, setQuery] = useState("");

@@ -1,8 +1,8 @@
 # Testing Basics: pytest (and Jest, for comparison)
 
-Covers the concepts behind [test_app.py](../HelloFX-Web/backend/test_app.py)
+Covers the concepts behind [test_api.py](../backend/test_api.py)
 (pytest, backend) with a shorter cross-reference to
-[Pantry.test.js](../HelloFX-Web/frontend/src/pages/Pantry.test.js) (Jest,
+[Pantry.test.js](../frontend/src/pages/Pantry.test.js) (Jest,
 frontend) — because it's the exact same underlying idea in a different
 language. Builds on [python.md](./python.md) (functions, `with`, decorators).
 
@@ -72,7 +72,7 @@ It searches the current folder (and subfolders) for matching files, runs
 every matching function, and prints a summary: how many passed, how many
 failed, and why.
 
-**In the project:** [test_app.py](../HelloFX-Web/backend/test_app.py)
+**In the project:** [test_api.py](../backend/test_api.py)
 contains `test_get_pantry_returns_list` and `test_health_check` — both
 match the naming convention, so pytest picks them up automatically.
 
@@ -139,7 +139,7 @@ A passing run looks like:
 Each `.` represents one passing test. A failure looks like:
 ```
 F.                                                                       [100%]
-FAILED test_app.py::test_get_pantry_returns_list - sqlite3.OperationalError: no such table: pantry_items
+FAILED test_api.py::test_get_pantry_returns_list - sqlite3.OperationalError: no such table: pantry_items
 1 failed, 1 passed in 0.84s
 ```
 `F` = failed, `.` = passed, shown in the order tests ran. The `FAILED` line

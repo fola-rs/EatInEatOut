@@ -13,10 +13,10 @@ one language. Read this alongside [javascript.md](./javascript.md),
 Every web app has (at least) two separate programs talking to each other:
 
 - **Client** — runs in the user's browser. In this project, that's the
-  React app ([Pantry.js](../HelloFX-Web/frontend/src/pages/Pantry.js) etc).
+  React app ([Pantry.js](../frontend/src/pages/Pantry.js) etc).
   It draws the UI and reacts to clicks.
 - **Server** — runs somewhere else (your machine, or a cloud host later).
-  In this project, that's the FastAPI app ([app.py](../HelloFX-Web/backend/app.py)).
+  In this project, that's the FastAPI app ([app.py](../backend/app.py)).
   It stores data and answers questions.
 
 They never share memory directly — the only way they communicate is by

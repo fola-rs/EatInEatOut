@@ -157,11 +157,11 @@ jobs:
 ```yaml
 defaults:
   run:
-    working-directory: HelloFX-Web/frontend
+    working-directory: frontend
 ```
-This project's code lives inside a subfolder (`HelloFX-Web/frontend`), not
+This project's code lives inside a subfolder (`frontend`), not
 the repo root. Without this, every command in the job would need to start
-with `cd HelloFX-Web/frontend`. Setting it once here applies it to every
+with `cd frontend`. Setting it once here applies it to every
 `run:` step in that job.
 
 ---
@@ -199,7 +199,7 @@ steps:
     with:
       node-version: 20
       cache: npm
-      cache-dependency-path: HelloFX-Web/frontend/package-lock.json
+      cache-dependency-path: frontend/package-lock.json
 
   - name: Install dependencies
     run: npm ci
@@ -258,4 +258,4 @@ output. Neither changes *what* runs, just how much text gets printed.
 
 ## Next
 [pytest.md](./pytest.md) explains the testing concepts this pipeline is
-actually running — `assert`, `TestClient`, and how `test_app.py` works.
+actually running — `assert`, `TestClient`, and how `test_api.py` works.

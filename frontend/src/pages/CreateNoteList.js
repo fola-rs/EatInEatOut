@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 const API = "http://localhost:5000/api";
 
-export default function CreateList() {
+export default function CreateNoteList() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [message, setMessage] = useState(null); // { type: "success"|"error", text }

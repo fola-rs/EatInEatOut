@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
-export default function Waste() {
+export default function WasteTracker() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { api("/waste/summary").then(setData).catch((e) => setError(e.message)); }, []);

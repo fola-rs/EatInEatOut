@@ -1,7 +1,7 @@
 # Python Basics
 
 True fundamentals first, then real lines from
-[app.py](../HelloFX-Web/backend/app.py) that use them. Every section: what it
+[app.py](../backend/app.py) that use them. Every section: what it
 is, why it exists, a simple example, then the project example. Python is a
 different language from JS — don't assume the syntax carries over, even
 though some concepts (variables, functions) are the same idea.
@@ -327,7 +327,7 @@ with open("file.txt") as f:
 # file is automatically closed here, even if read() raised an error
 ```
 
-**In this project's test suite** ([test_app.py](../HelloFX-Web/backend/test_app.py)):
+**In this project's test suite** ([test_api.py](../backend/test_api.py)):
 ```python
 with TestClient(app) as client:
     response = client.get("/api/pantry")

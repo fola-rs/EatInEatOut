@@ -14,7 +14,7 @@ const LINKS = [
   ["/load", "Saved Note Lists", "btn-grey"],
 ];
 
-export default function Home() {
+export default function HomePage() {
   return (
     <div className="page">
       <h1 className="page-title">

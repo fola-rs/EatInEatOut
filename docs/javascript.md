@@ -3,7 +3,7 @@
 This walks through the JavaScript ideas you actually need for this project,
 starting from the basics and building up gradually. Each idea gets a plain
 explanation, a small unrelated example, and then a look at the real line
-from [Pantry.js](../HelloFX-Web/frontend/src/pages/Pantry.js) where it
+from [Pantry.js](../frontend/src/pages/Pantry.js) where it
 shows up. Read it in order the first time through — later parts lean on
 earlier ones.
 

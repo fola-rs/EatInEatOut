@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 const API = "http://localhost:5000/api";
 
-export default function LoadList() {
+export default function SavedNoteLists() {
   const [lists, setLists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

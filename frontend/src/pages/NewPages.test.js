@@ -4,10 +4,10 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import Pantry from "./Pantry";
-import Recipes from "./Recipes";
+import RecipeSearch from "./RecipeSearch";
 import RecipeDetail from "./RecipeDetail";
-import Grocery from "./Grocery";
-import Scan from "./Scan";
+import GroceryList from "./GroceryList";
+import ScanFood from "./ScanFood";
 
 // routes: { "GET /pantry": data, ... } -> a fake fetch that records every call
 function mockFetch(routes) {
@@ -43,7 +43,7 @@ test("Recipes page lists suggestions with pantry coverage", async () => {
   mockFetch({ "GET /recipes/suggestions": [{
     id: 3, name: "Cheese Omelette", tags: ["vegetarian"], coverage: 0.75, have: 3, total: 4,
     missing: ["butter"], uses_expiring: [], nutrition: { per_serving: { calories: 430 } } }] });
-  wrap(<Recipes />, "/recipes");
+  wrap(<RecipeSearch />, "/recipes");
   expect(await screen.findByText("Cheese Omelette")).toBeInTheDocument();
   expect(screen.getByText("You have 3/4 ingredients")).toBeInTheDocument();
   expect(screen.getByText("Missing: butter")).toBeInTheDocument();
@@ -64,7 +64,7 @@ test("Grocery list ticks an item off and PATCHes the server", async () => {
     "GET /grocery": [{ id: 7, name: "pitta", quantity: 4, unit: "", checked: false }],
     "PATCH /grocery/7": { message: "updated" },
   });
-  wrap(<Grocery />);
+  wrap(<GroceryList />);
   fireEvent.click(await screen.findByRole("checkbox"));
   await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
   const patch = global.fetch.mock.calls.find(([, o]) => o && o.method === "PATCH");
@@ -83,7 +83,7 @@ test("Scan shows every food found and adds only the ticked ones", async () => {
     ] },
     "POST /pantry": { id: 1 },
   });
-  const { container } = wrap(<Scan />);
+  const { container } = wrap(<ScanFood />);
   fireEvent.change(screen.getByLabelText("Choose a food photo"), { target: { files: [new File(["x"], "x.jpg")] } });
   expect(await screen.findByText("Found 3 foods")).toBeInTheDocument();
   expect(container.querySelectorAll(".scan-box")).toHaveLength(4);      // 2 apples + carrot + lime

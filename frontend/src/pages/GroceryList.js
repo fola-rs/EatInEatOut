@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
 // The shopping list. Big tick boxes so it's usable one-handed in a shop.
-export default function Grocery() {
+export default function GroceryList() {
   const [items, setItems] = useState([]);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);

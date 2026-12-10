@@ -3,7 +3,7 @@
 Builds on [javascript.md](./javascript.md) — make sure arrow functions,
 destructuring, objects/arrays, and `.map()` make sense first. Every section:
 what it is, why it exists, a simple example, then the real line from
-[Pantry.js](../HelloFX-Web/frontend/src/pages/Pantry.js) that uses it.
+[Pantry.js](../frontend/src/pages/Pantry.js) that uses it.
 
 ---
 
@@ -368,13 +368,13 @@ import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 `<Link to="/pantry">` works like `<a href="/pantry">` but without a full
 page reload — React just swaps the component shown.
 
-**In the project ([App.js](../HelloFX-Web/frontend/src/App.js)):**
+**In the project ([App.js](../frontend/src/App.js)):**
 ```jsx
 <Route path="/pantry" element={<Pantry />} />
 ```
 This is why visiting `/pantry` in the browser renders the `Pantry` component.
 
-**In [Pantry.js](../HelloFX-Web/frontend/src/pages/Pantry.js):**
+**In [Pantry.js](../frontend/src/pages/Pantry.js):**
 ```jsx
 <Link to="/" className="btn btn-grey">Back to Main Menu</Link>
 ```

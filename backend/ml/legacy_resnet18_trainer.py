@@ -1,4 +1,4 @@
-"""Train the fruit & vegetable classifier used by the "Photograph Food" page.
+"""LEGACY (first model, no longer used by the app).  Train the fruit & vegetable classifier used by the "Photograph Food" page.
 
 Approach: TRANSFER LEARNING.
   1. Take ResNet-18 pretrained on ImageNet (it already "sees" edges, textures,
@@ -13,9 +13,9 @@ Honest evaluation:
   * train split  -> 85% used to fit the head, 15% held out as VALIDATION to
     choose when to stop (so we don't overfit).
   * test split   -> never touched until the very end; its accuracy is the
-    number we report (written to ml/metrics.json and shown in the app).
+    number we report (written to ml/legacy_resnet18_metrics.json and shown in the app).
 
-Run:   python ml/train.py            (needs torch, torchvision, pyarrow, pandas)
+Run:   python ml/legacy_resnet18_trainer.py            (needs torch, torchvision, pyarrow, pandas)
 Speed: images are decoded + shrunk ONCE into ml/cache/*.npy (git-ignored);
        later runs skip that step.
 Data:  ml/data/*.parquet  (columns: image bytes, label id) - a Hugging Face
@@ -39,7 +39,7 @@ SEED = 42
 torch.manual_seed(SEED)
 np.random.seed(SEED)
 
-# The preprocessing must match vision.py exactly, or accuracy in the app
+# The preprocessing must match food_vision.py exactly, or accuracy in the app
 # would differ from accuracy measured here.
 PREPROCESS = transforms.Compose([
     transforms.Resize(256), transforms.CenterCrop(224), transforms.ToTensor(),
@@ -106,7 +106,7 @@ def centre(batch_u8):
 
 
 class Net(torch.nn.Module):
-    """ResNet-18 trunk + new linear head. Shared with vision.py via build_model()."""
+    """ResNet-18 trunk + new linear head. Shared with food_vision.py via build_model()."""
     def __init__(self, n):
         super().__init__()
         self.body = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
@@ -188,8 +188,8 @@ def main():
     t1, t5 = acc(logits, y_te, 1), acc(logits, y_te, 5)
     print(f"\nVALIDATION top-1: {best_val:.3f}\nTEST top-1: {t1:.3f}   top-5: {t5:.3f}  ({len(y_te)} images)")
 
-    torch.save({"state": model.state_dict(), "classes": classes, "arch": "resnet18"}, os.path.join(HERE, "head.pt"))
-    with open(os.path.join(HERE, "metrics.json"), "w") as f:
+    torch.save({"state": model.state_dict(), "classes": classes, "arch": "resnet18"}, os.path.join(HERE, "legacy_resnet18_36class.pt"))
+    with open(os.path.join(HERE, "legacy_resnet18_metrics.json"), "w") as f:
         json.dump({
             "model": "ResNet-18 (ImageNet pretrained), layer3+layer4 fine-tuned + new linear head",
             "num_classes": len(classes), "train_images": int(len(fit_idx)), "val_images": len(val_idx),
@@ -197,7 +197,7 @@ def main():
             "test_accuracy": round(t1, 4), "test_top5_accuracy": round(t5, 4),
             "epochs": EPOCHS, "seed": SEED, "train_seconds": round(time.time() - t0),
         }, f, indent=2)
-    print("saved ml/head.pt and ml/metrics.json")
+    print("saved ml/head.pt and ml/legacy_resnet18_metrics.json")
 
 
 if __name__ == "__main__":

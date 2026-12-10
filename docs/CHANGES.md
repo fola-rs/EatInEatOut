@@ -8,6 +8,47 @@ Every push to `dev` gets an entry here. Each entry has:
 
 Newest first.
 
+## Push 7 — Renamed files and folders to say what they are
+
+**Human note.** No behaviour changed. Names that came from the old JavaFX
+project or that said nothing ("vision", "Features", "head.pt") now describe
+the file. Older entries below still use the *old* names, because that is what
+the code was called when they were written. Use this table to translate.
+
+| Old | New |
+|---|---|
+| `HelloFX-Web/backend/`, `HelloFX-Web/frontend/` | `backend/`, `frontend/` (moved up to the repo root) |
+| `HelloFX-Web/README.md`, `.gitignore` | `README.md`, `.gitignore` at the root |
+| `backend/recipes.py` | `backend/recipe_matching.py` |
+| `backend/recipes_data.py` | `backend/seed_recipes.py` |
+| `backend/vision.py` | `backend/food_vision.py` |
+| `backend/test_app.py` | `backend/test_api.py` |
+| `backend/test_recipes.py` | `backend/test_recipe_matching.py` |
+| `ml/food_model.pt` | `ml/food_classifier.pt` |
+| `ml/item_finder.pt` | `ml/food_locator.pt` |
+| `ml/metrics.json` | `ml/food_classifier_metrics.json` |
+| `ml/EatInEatOut_food_model.ipynb` | `ml/train_food_model_colab.ipynb` |
+| `ml/train.py`, `ml/head.pt` (first, unused model) | `ml/legacy_resnet18_trainer.py`, `ml/legacy_resnet18_36class.pt` |
+| `pages/Home.js` | `pages/HomePage.js` |
+| `pages/CreateList.js`, `LoadList.js` | `pages/CreateNoteList.js`, `SavedNoteLists.js` |
+| `pages/Recipes.js` | `pages/RecipeSearch.js` |
+| `pages/Grocery.js` | `pages/GroceryList.js` |
+| `pages/Scan.js` | `pages/ScanFood.js` |
+| `pages/Waste.js` | `pages/WasteTracker.js` |
+| `pages/Features.test.js` | `pages/NewPages.test.js` |
+
+Kept on purpose: `app.py` (the `uvicorn app:app` command stays the same),
+`conftest.py` (pytest requires that name), and the URLs such as
+`/api/vision/scan` (renaming URLs would be a behaviour change).
+
+**What this means for you:** the start commands are now
+`cd backend` then `.venv\Scripts\python -m uvicorn app:app --port 5000`, and
+`cd frontend` then `npm start`.
+
+**AI-assisted?** Yes – done with Claude's help using `git mv`, so file history follows the renames.
+
+---
+
 ## Push 6 — Finds several foods in one photo, with a stronger model
 
 **Human note.** "Photograph Food" now finds every food in a photo, draws a box

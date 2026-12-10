@@ -38,13 +38,13 @@ with one item expiring tomorrow, then visit **Find Recipes**.
 ```bash
 pip install -r backend/requirements-ml.txt     # CPU build of torch is fine
 ```
-`backend/ml/item_finder.pt` finds each item and `backend/ml/food_model.pt` names it. Without PyTorch the rest of the app works and
+`backend/ml/food_locator.pt` finds each item and `backend/ml/food_classifier.pt` names it. Without PyTorch the rest of the app works and
 the scan page explains the model is unavailable.
 
-To retrain the naming model, open `backend/ml/EatInEatOut_food_model.ipynb` in
+To retrain the naming model, open `backend/ml/train_food_model_colab.ipynb` in
 [Google Colab](https://colab.research.google.com) and choose **Runtime > Run all**. The photos
 (VegFru, Open Images and the first fruit and vegetable set) load on Google's computer, so nothing
-large is downloaded. Results are written to `backend/ml/metrics.json` and shown on the scan page.
+large is downloaded. Results are written to `backend/ml/food_classifier_metrics.json` and shown on the scan page.
 
 ## Tests
 ```bash
@@ -54,5 +54,5 @@ cd frontend && npm test -- --watchAll=false
 CI (`.github/workflows/ci.yml`) runs both suites on every push to `dev`.
 
 ## Docs
-- `../docs/CHANGES.md` — per-push change log with plain-English notes and a code tour
-- `../docs/*.md` — background notes on Python, React, pytest, YAML/Actions
+- `docs/CHANGES.md` — per-push change log with plain-English notes and a code tour
+- `docs/*.md` — background notes on Python, React, pytest, YAML/Actions
