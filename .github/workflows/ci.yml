@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4  # downloads your repo into the VM
+        uses: actions/checkout@v4  # downloads repo into the VM
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -32,7 +32,7 @@ jobs:
           cache-dependency-path: HelloFX-Web/frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci  # ci = clean install, faster and stricter than npm install
+        run: npm ci
 
       - name: Run tests
         run: npm test -- --watchAll=false --passWithNoTests
