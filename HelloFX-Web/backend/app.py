@@ -1,11 +1,15 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from contextlib import asynccontextmanager
+import json
 import sqlite3
 import os
-from datetime import datetime
+from datetime import datetime, date, timedelta
+
+import recipes as rx                      # pure matching / scaling logic
+from recipes_data import R as SEED_RECIPES  # bundled starter recipes
 
 def _validate_date(v):
     """Return v as 'YYYY-MM-DD', None for blank, or raise ValueError (-> HTTP 422)."""
@@ -103,8 +107,76 @@ def init_db():
             added_at   TEXT NOT NULL
         )
     """)
+    # Recipes: ingredients/nutrition/steps/tags are stored as JSON text because
+    # they are always read together with the recipe (no need for join tables).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS recipes (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL UNIQUE,
+            servings   INTEGER NOT NULL,
+            tags       TEXT NOT NULL,
+            ingredients TEXT NOT NULL,
+            nutrition  TEXT NOT NULL,
+            steps      TEXT NOT NULL
+        )
+    """)
+    # One row per planned meal. UNIQUE(plan_date, meal) = one recipe per slot;
+    # re-assigning a slot replaces it (INSERT OR REPLACE below).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS meal_plan (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_date TEXT NOT NULL,
+            meal      TEXT NOT NULL,
+            recipe_id INTEGER NOT NULL REFERENCES recipes(id),
+            servings  INTEGER NOT NULL DEFAULT 2,
+            UNIQUE(plan_date, meal)
+        )
+    """)
+    # The shopping list you tick off in the store.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS grocery_items (
+            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            name     TEXT NOT NULL,
+            quantity REAL NOT NULL DEFAULT 1,
+            unit     TEXT NOT NULL DEFAULT '',
+            checked  INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    # Records what happened to food that left the pantry (food-waste tracker).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS food_log (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            name      TEXT NOT NULL,
+            quantity  REAL NOT NULL,
+            unit      TEXT NOT NULL,
+            outcome   TEXT NOT NULL,      -- 'used' or 'wasted'
+            logged_at TEXT NOT NULL
+        )
+    """)
+    # Seed the bundled recipes once (INSERT OR IGNORE skips ones already there).
+    for r in SEED_RECIPES:
+        conn.execute(
+            "INSERT OR IGNORE INTO recipes (name, servings, tags, ingredients, nutrition, steps) VALUES (?,?,?,?,?,?)",
+            (r["name"], r["servings"], json.dumps(r["tags"]), json.dumps(r["ingredients"]),
+             json.dumps(r["nutrition"]), json.dumps(r["steps"])),
+        )
     conn.commit()
     conn.close()
+
+def recipe_from_row(row):
+    """Turn a recipes row into a dict, decoding the JSON text columns."""
+    d = dict(row)
+    for col in ("tags", "ingredients", "nutrition", "steps"):
+        d[col] = json.loads(d[col])
+    return d
+
+def load_pantry(conn):
+    return [dict(r) for r in conn.execute("SELECT * FROM pantry_items")]
+
+def expiring_items(pantry):
+    """Pantry rows expiring within 3 days (or already expired)."""
+    limit = (date.today() + timedelta(days=3)).isoformat()
+    return [p for p in pantry if p["expires_at"] and p["expires_at"] <= limit]
 
 # ── List routes ──────────────────────────────────────────────────────────────
 # In FastAPI: return plain dicts/lists — no jsonify() needed.
@@ -216,6 +288,15 @@ def update_pantry_item(item_id: int, data: PantryItemUpdate):
 @app.delete("/api/pantry/{item_id}")
 def delete_pantry_item(item_id: int):
     conn = get_db()
+    # Food-waste tracker: remember what we're deleting. If it was already past
+    # its expiry date it counts as 'wasted', otherwise as 'used'.
+    row = conn.execute("SELECT * FROM pantry_items WHERE id=?", (item_id,)).fetchone()
+    if row is not None:
+        expired = bool(row["expires_at"]) and row["expires_at"] < date.today().isoformat()
+        conn.execute(
+            "INSERT INTO food_log (name, quantity, unit, outcome, logged_at) VALUES (?,?,?,?,?)",
+            (row["name"], row["quantity"], row["unit"], "wasted" if expired else "used",
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
     cursor = conn.execute(
         # The DELETE SQL statement removes the item with the specified id.
         "DELETE FROM pantry_items WHERE id=?",
@@ -231,3 +312,320 @@ def delete_pantry_item(item_id: int):
 
 # Run with: uvicorn app:app --reload --port 5000
 # (init_db is called automatically via the lifespan handler above)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Recipes  (Sprint 1: search + details,  Sprint 2: suggestions + servings)
+# Route order matters: /suggestions must be declared before /{recipe_id}.
+# ═════════════════════════════════════════════════════════════════════════════
+
+DIETS = {"vegetarian", "vegan", "gluten-free", "dairy-free"}
+
+def _check_diet(diet):
+    if diet and diet not in DIETS:
+        raise HTTPException(status_code=422, detail=f"diet must be one of {sorted(DIETS)}")
+
+@app.get("/api/recipes")
+def search_recipes(q: str = "", diet: Optional[str] = None):
+    """Search by recipe name OR ingredient (e.g. ?q=chicken), filter by ?diet=vegan."""
+    _check_diet(diet)
+    conn = get_db()
+    rows = [recipe_from_row(r) for r in conn.execute("SELECT * FROM recipes ORDER BY name")]
+    conn.close()
+    q = q.strip().lower()
+    out = []
+    for r in rows:
+        if diet and diet not in r["tags"]:
+            continue
+        if q and q not in r["name"].lower() and not any(rx.names_match(q, i["name"]) for i in r["ingredients"]):
+            continue
+        out.append({k: r[k] for k in ("id", "name", "servings", "tags", "nutrition")})
+    return out
+
+@app.get("/api/recipes/suggestions")
+def suggest_recipes(servings: Optional[int] = Query(None, ge=1, le=20), diet: Optional[str] = None):
+    """Rank recipes by how much of them the pantry already covers.
+
+    score = coverage (0..1)  +  0.25 per expiring item the recipe would use up
+    so recipes that save food about to go off float to the top.
+    """
+    _check_diet(diet)
+    conn = get_db()
+    pantry = load_pantry(conn)
+    rows = [recipe_from_row(r) for r in conn.execute("SELECT * FROM recipes")]
+    conn.close()
+    expiring = expiring_items(pantry)
+    results = []
+    for r in rows:
+        if diet and diet not in r["tags"]:
+            continue
+        n = servings or r["servings"]
+        a = rx.analyse_recipe(r, pantry, factor=n / r["servings"])
+        uses = rx.expiring_overlap(r, expiring)
+        results.append({
+            "id": r["id"], "name": r["name"], "tags": r["tags"], "servings": n,
+            "coverage": a["coverage"], "have": a["have"], "total": a["total"],
+            "missing": [i["name"] for i in a["ingredients"] if i["status"] != "have"],
+            "uses_expiring": uses,
+            "score": round(a["coverage"] + 0.25 * len(uses), 3),
+            "nutrition": rx.scale_nutrition(r["nutrition"], n),
+        })
+    results.sort(key=lambda x: (-x["score"], x["name"]))
+    return results
+
+@app.get("/api/recipes/{recipe_id}")
+def get_recipe(recipe_id: int, servings: Optional[int] = Query(None, ge=1, le=50)):
+    """Full details. ?servings=N rescales quantities and nutrition totals."""
+    conn = get_db()
+    row = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+    pantry = load_pantry(conn)
+    conn.close()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    r = recipe_from_row(row)
+    n = servings or r["servings"]
+    a = rx.analyse_recipe(r, pantry, factor=n / r["servings"])
+    return {
+        "id": r["id"], "name": r["name"], "tags": r["tags"], "steps": r["steps"],
+        "base_servings": r["servings"], "servings": n,
+        "ingredients": a["ingredients"], "coverage": a["coverage"],
+        "nutrition": rx.scale_nutrition(r["nutrition"], n),
+    }
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 7-day meal planner
+# ═════════════════════════════════════════════════════════════════════════════
+
+MEALS = ("breakfast", "lunch", "dinner")
+
+class PlanEntry(BaseModel):
+    plan_date: str
+    meal: str
+    recipe_id: int
+    servings: int = Field(default=2, ge=1, le=20)
+
+    @field_validator("plan_date")
+    @classmethod
+    def check_date(cls, v):
+        if _validate_date(v) is None:
+            raise ValueError("plan_date is required")
+        return v
+
+    @field_validator("meal")
+    @classmethod
+    def check_meal(cls, v):
+        if v not in MEALS:
+            raise ValueError(f"meal must be one of {MEALS}")
+        return v
+
+def _week_dates(start):
+    s = datetime.strptime(start, "%Y-%m-%d").date()
+    return [(s + timedelta(days=i)).isoformat() for i in range(7)]
+
+@app.get("/api/meal-plan")
+def get_meal_plan(start: Optional[str] = None):
+    """The 7 days beginning at ?start=YYYY-MM-DD (default today)."""
+    start = _validate_date(start) or date.today().isoformat()
+    days = _week_dates(start)
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT m.id, m.plan_date, m.meal, m.servings, m.recipe_id, r.name AS recipe_name
+           FROM meal_plan m JOIN recipes r ON r.id = m.recipe_id
+           WHERE m.plan_date BETWEEN ? AND ?""", (days[0], days[-1])).fetchall()
+    conn.close()
+    by_day = {d: {} for d in days}
+    for r in rows:
+        by_day[r["plan_date"]][r["meal"]] = dict(r)
+    return {"start": start, "days": [{"date": d, "meals": by_day[d]} for d in days]}
+
+@app.put("/api/meal-plan")
+def set_meal(entry: PlanEntry):
+    """Put a recipe in a slot (replaces whatever was there)."""
+    conn = get_db()
+    if conn.execute("SELECT 1 FROM recipes WHERE id=?", (entry.recipe_id,)).fetchone() is None:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    conn.execute(
+        "INSERT OR REPLACE INTO meal_plan (plan_date, meal, recipe_id, servings) VALUES (?,?,?,?)",
+        (entry.plan_date, entry.meal, entry.recipe_id, entry.servings))
+    conn.commit()
+    conn.close()
+    return {"message": "Meal planned"}
+
+@app.delete("/api/meal-plan/{entry_id}")
+def clear_meal(entry_id: int):
+    conn = get_db()
+    cur = conn.execute("DELETE FROM meal_plan WHERE id=?", (entry_id,))
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Plan entry not found")
+    return {"message": "Meal removed"}
+
+@app.post("/api/meal-plan/auto-fill")
+def auto_fill_plan(start: Optional[str] = None, servings: int = Query(2, ge=1, le=20), diet: Optional[str] = None):
+    """Fill empty DINNER slots for the week with a heuristic planner.
+
+    Greedy: for each empty day pick the best-scoring recipe (pantry coverage +
+    expiring bonus) that hasn't been used yet this week - and after each pick,
+    pretend the ingredients were consumed so the next pick is judged fairly.
+    This is a rule-based planner, not a language model.
+    """
+    _check_diet(diet)
+    start = _validate_date(start) or date.today().isoformat()
+    days = _week_dates(start)
+    conn = get_db()
+    pantry = load_pantry(conn)
+    recs = [recipe_from_row(r) for r in conn.execute("SELECT * FROM recipes")]
+    taken = {r["plan_date"] for r in conn.execute(
+        "SELECT plan_date FROM meal_plan WHERE meal='dinner' AND plan_date BETWEEN ? AND ?", (days[0], days[-1]))}
+    used_ids = {r["recipe_id"] for r in conn.execute(
+        "SELECT recipe_id FROM meal_plan WHERE plan_date BETWEEN ? AND ?", (days[0], days[-1]))}
+    filled = []
+    for day in days:
+        if day in taken:
+            continue
+        expiring = expiring_items(pantry)
+        best, best_score = None, -1
+        for r in recs:
+            if r["id"] in used_ids or (diet and diet not in r["tags"]):
+                continue
+            a = rx.analyse_recipe(r, pantry, factor=servings / r["servings"])
+            score = a["coverage"] + 0.25 * len(rx.expiring_overlap(r, expiring))
+            if score > best_score:
+                best, best_score = r, score
+        if best is None:
+            break
+        conn.execute("INSERT OR REPLACE INTO meal_plan (plan_date, meal, recipe_id, servings) VALUES (?,?,?,?)",
+                     (day, "dinner", best["id"], servings))
+        used_ids.add(best["id"])
+        filled.append({"date": day, "recipe": best["name"]})
+        rx.consume(pantry, best, servings / best["servings"])  # so later days don't double-count
+    conn.commit()
+    conn.close()
+    return {"filled": filled}
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Grocery list: only what the plan needs minus what you already own
+# ═════════════════════════════════════════════════════════════════════════════
+
+class GroceryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    quantity: float = Field(default=1, ge=0)
+    unit: str = ""
+
+class GroceryUpdate(BaseModel):
+    checked: bool
+
+def _missing_for_week(conn, start):
+    days = _week_dates(start)
+    pantry = load_pantry(conn)
+    plan = conn.execute("SELECT recipe_id, servings FROM meal_plan WHERE plan_date BETWEEN ? AND ?",
+                        (days[0], days[-1])).fetchall()
+    # Treat the whole week as one shop: each planned recipe draws down the same
+    # pantry, so two recipes needing eggs don't both count the same 3 eggs.
+    analyses = []
+    for p in plan:
+        r = recipe_from_row(conn.execute("SELECT * FROM recipes WHERE id=?", (p["recipe_id"],)).fetchone())
+        a = rx.analyse_recipe(r, pantry, factor=p["servings"] / r["servings"])
+        analyses.append(a)
+        rx.consume(pantry, r, p["servings"] / r["servings"])  # next recipe sees less stock
+    return rx.aggregate_missing(analyses), len(plan)
+
+@app.get("/api/grocery/preview")
+def grocery_preview(start: Optional[str] = None):
+    """What you'd need to buy for the 7 days from ?start (does not save)."""
+    start = _validate_date(start) or date.today().isoformat()
+    conn = get_db()
+    missing, meals = _missing_for_week(conn, start)
+    conn.close()
+    return {"meals_planned": meals, "items": missing}
+
+@app.post("/api/grocery/generate", status_code=201)
+def grocery_generate(start: Optional[str] = None):
+    """Replace the unchecked grocery list with what the week's plan is missing."""
+    start = _validate_date(start) or date.today().isoformat()
+    conn = get_db()
+    missing, meals = _missing_for_week(conn, start)
+    conn.execute("DELETE FROM grocery_items WHERE checked = 0")
+    for m in missing:
+        conn.execute("INSERT INTO grocery_items (name, quantity, unit) VALUES (?,?,?)",
+                     (m["name"], m["quantity"], m["unit"]))
+    conn.commit()
+    conn.close()
+    return {"meals_planned": meals, "added": len(missing)}
+
+@app.get("/api/grocery")
+def get_grocery():
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM grocery_items ORDER BY checked, name").fetchall()
+    conn.close()
+    return [{**dict(r), "checked": bool(r["checked"])} for r in rows]
+
+@app.post("/api/grocery", status_code=201)
+def add_grocery(data: GroceryCreate):
+    conn = get_db()
+    cur = conn.execute("INSERT INTO grocery_items (name, quantity, unit) VALUES (?,?,?)",
+                       (data.name.strip(), data.quantity, data.unit))
+    conn.commit()
+    conn.close()
+    return {"id": cur.lastrowid}
+
+@app.patch("/api/grocery/{item_id}")
+def tick_grocery(item_id: int, data: GroceryUpdate):
+    """Tick / untick an item while shopping."""
+    conn = get_db()
+    cur = conn.execute("UPDATE grocery_items SET checked=? WHERE id=?", (int(data.checked), item_id))
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Grocery item not found")
+    return {"message": "updated"}
+
+@app.delete("/api/grocery/{item_id}")
+def delete_grocery(item_id: int):
+    conn = get_db()
+    cur = conn.execute("DELETE FROM grocery_items WHERE id=?", (item_id,))
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Grocery item not found")
+    return {"message": "deleted"}
+
+@app.post("/api/grocery/checkout")
+def grocery_checkout():
+    """Finish shopping: ticked items move into the pantry, then leave the list."""
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM grocery_items WHERE checked=1").fetchall()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for r in rows:
+        conn.execute(
+            "INSERT INTO pantry_items (name, category, quantity, unit, expires_at, added_at) VALUES (?,?,?,?,?,?)",
+            (r["name"], "other", r["quantity"], r["unit"], None, now))
+    conn.execute("DELETE FROM grocery_items WHERE checked=1")
+    conn.commit()
+    conn.close()
+    return {"moved_to_pantry": len(rows)}
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Food-waste tracker
+# ═════════════════════════════════════════════════════════════════════════════
+
+@app.get("/api/waste/summary")
+def waste_summary():
+    """How much food you used vs. let expire, plus the most-wasted items."""
+    conn = get_db()
+    counts = {r["outcome"]: r["n"] for r in conn.execute(
+        "SELECT outcome, COUNT(*) AS n FROM food_log GROUP BY outcome")}
+    top = [dict(r) for r in conn.execute(
+        """SELECT name, COUNT(*) AS times FROM food_log WHERE outcome='wasted'
+           GROUP BY name ORDER BY times DESC, name LIMIT 5""")]
+    conn.close()
+    used, wasted = counts.get("used", 0), counts.get("wasted", 0)
+    total = used + wasted
+    return {
+        "used": used, "wasted": wasted,
+        "waste_rate": round(wasted / total, 3) if total else 0.0,
+        "most_wasted": top,
+    }

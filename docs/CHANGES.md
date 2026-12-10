@@ -8,6 +8,38 @@ Every push to `dev` gets an entry here. Each entry has:
 
 Newest first.
 
+## Push 2 — Backend for recipes, planner, grocery list, waste tracker
+
+**Human note.** This push is all API – no screens yet (those are next). The
+backend now knows 33 starter recipes (stored in the database, with nutrition
+per serving) and can: search them by name/ingredient/diet, rank them by how
+much of each you already have (with a bonus for using food that's about to
+expire), rescale to any number of servings, fill a 7-day dinner plan, and turn
+the plan into a shopping list that leaves out what's already in your pantry.
+Ticking items off and "checkout" moves them into the pantry. Deleting a pantry
+item now also records whether it was *used* or *wasted* (expired) for the
+waste tracker.
+
+**Code tour**
+- `backend/recipes.py` – the interesting logic, all pure functions:
+  `names_match` (word-subset matching, plural-tolerant), `to_base` (unit
+  conversion to g / ml / count), `analyse_recipe` (have / partial / missing
+  per ingredient + coverage score), `consume` (draws down a pretend pantry so
+  a week is treated as one shopping trip), `aggregate_missing` (sums across
+  recipes).
+- `backend/recipes_data.py` – the 33 seed recipes.
+- `backend/app.py` – new tables (`recipes`, `meal_plan`, `grocery_items`,
+  `food_log`) and routes under `/api/recipes`, `/api/meal-plan`,
+  `/api/grocery`, `/api/waste/summary`. Ingredients/nutrition are stored as
+  JSON text in one column because they're always read together with the recipe.
+- `backend/test_recipes.py` + `test_app.py` – 7 unit + 13 API tests.
+
+**Design choice worth knowing:** the "auto-fill" planner is a greedy
+rule-based heuristic (score = pantry coverage + expiring bonus, no repeats),
+not an LLM. It's described that way everywhere on purpose.
+
+**AI-assisted?** Yes – written with Claude's help; all 20 backend tests pass.
+
 ---
 
 ## Push 1 — Sprint 1a: edit, delete and expiry flags

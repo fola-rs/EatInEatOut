@@ -58,3 +58,89 @@ def test_expiring_soon_only_returns_items_within_three_days():
         names = [i["name"] for i in client.get("/api/pantry/expiring-soon").json()]
         assert "SoonYoghurt" in names
         assert "LaterRice" not in names
+
+
+# ── Sprint 1b / 2 / 3 features ───────────────────────────────────────────────
+
+def test_recipe_search_by_name_ingredient_and_diet():
+    with TestClient(app) as client:
+        assert any("Omelette" in r["name"] for r in client.get("/api/recipes?q=omelette").json())
+        # ingredient search: 'prawn' should find the prawn recipe
+        assert any("Prawns" in r["name"] for r in client.get("/api/recipes?q=prawn").json())
+        vegan = client.get("/api/recipes?diet=vegan").json()
+        assert vegan and all("vegan" in r["tags"] for r in vegan)
+        assert client.get("/api/recipes?diet=carnivore").status_code == 422
+
+
+def test_recipe_detail_scales_with_servings():
+    with TestClient(app) as client:
+        rid = client.get("/api/recipes?q=pancakes").json()[0]["id"]
+        base = client.get(f"/api/recipes/{rid}").json()
+        double = client.get(f"/api/recipes/{rid}?servings={base['base_servings'] * 2}").json()
+        flour = lambda d: next(i["needed"] for i in d["ingredients"] if i["name"] == "flour")
+        assert flour(double) == flour(base) * 2
+        assert double["nutrition"]["total"]["calories"] == base["nutrition"]["total"]["calories"] * 2
+        assert client.get("/api/recipes/99999").status_code == 404
+
+
+def test_suggestions_prefer_recipes_the_pantry_covers():
+    with TestClient(app) as client:
+        for name, qty, unit in [("egg", 6, ""), ("cheese", 200, "g"), ("butter", 100, "g"), ("salt", 10, "tsp")]:
+            client.post("/api/pantry", json={"name": name, "quantity": qty, "unit": unit})
+        top = client.get("/api/recipes/suggestions").json()[0]
+        assert top["coverage"] == 1.0  # e.g. Cheese Omelette is fully covered
+
+
+def test_meal_plan_and_grocery_list_flow():
+    with TestClient(app) as client:
+        rid = client.get("/api/recipes?q=prawns").json()[0]["id"]
+        start = date.today().isoformat()
+        r = client.put("/api/meal-plan", json={"plan_date": start, "meal": "dinner", "recipe_id": rid, "servings": 2})
+        assert r.status_code == 200
+        plan = client.get(f"/api/meal-plan?start={start}").json()
+        assert len(plan["days"]) == 7 and "dinner" in plan["days"][0]["meals"]
+        assert client.put("/api/meal-plan", json={"plan_date": start, "meal": "brunch", "recipe_id": rid}).status_code == 422
+
+        gen = client.post(f"/api/grocery/generate?start={start}")
+        assert gen.status_code == 201 and gen.json()["added"] > 0
+        items = client.get("/api/grocery").json()
+        assert any(i["name"] == "prawns" for i in items)   # not in the pantry -> must buy
+
+        # tick everything, then check out -> items land in the pantry
+        for i in items:
+            assert client.patch(f"/api/grocery/{i['id']}", json={"checked": True}).status_code == 200
+        assert client.post("/api/grocery/checkout").json()["moved_to_pantry"] == len(items)
+        assert client.get("/api/grocery").json() == []
+        assert "prawns" in [p["name"] for p in client.get("/api/pantry").json()]
+
+
+def test_grocery_leaves_out_what_you_already_own():
+    with TestClient(app) as client:
+        client.post("/api/pantry", json={"name": "garlic", "quantity": 10})
+        rid = client.get("/api/recipes?q=cucumber yoghurt").json()[0]["id"]
+        start = (date.today() + timedelta(days=30)).isoformat()   # a week no other test uses
+        client.put("/api/meal-plan", json={"plan_date": start, "meal": "dinner", "recipe_id": rid, "servings": 2})
+        names = [i["name"] for i in client.get(f"/api/grocery/preview?start={start}").json()["items"]]
+        assert "garlic" not in names   # owned -> left out
+        assert "pitta" in names        # not owned -> must buy
+
+
+def test_auto_fill_fills_dinners_without_repeats():
+    with TestClient(app) as client:
+        start = (date.today() + timedelta(days=60)).isoformat()
+        filled = client.post(f"/api/meal-plan/auto-fill?start={start}").json()["filled"]
+        assert len(filled) == 7
+        assert len({f["recipe"] for f in filled}) == 7
+
+
+def test_waste_tracker_logs_used_vs_wasted():
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    with TestClient(app) as client:
+        before = client.get("/api/waste/summary").json()
+        old = client.post("/api/pantry", json={"name": "OldLettuce", "expires_at": yesterday}).json()["id"]
+        fresh = client.post("/api/pantry", json={"name": "FreshPear"}).json()["id"]
+        client.delete(f"/api/pantry/{old}")
+        client.delete(f"/api/pantry/{fresh}")
+        after = client.get("/api/waste/summary").json()
+        assert after["wasted"] == before["wasted"] + 1
+        assert after["used"] == before["used"] + 1
