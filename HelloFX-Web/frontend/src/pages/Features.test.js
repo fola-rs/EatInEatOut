@@ -7,6 +7,7 @@ import Pantry from "./Pantry";
 import Recipes from "./Recipes";
 import RecipeDetail from "./RecipeDetail";
 import Grocery from "./Grocery";
+import Scan from "./Scan";
 
 // routes: { "GET /pantry": data, ... } -> a fake fetch that records every call
 function mockFetch(routes) {
@@ -69,4 +70,27 @@ test("Grocery list ticks an item off and PATCHes the server", async () => {
   const patch = global.fetch.mock.calls.find(([, o]) => o && o.method === "PATCH");
   expect(JSON.parse(patch[1].body)).toEqual({ checked: true });
   expect(screen.getByText("1 of 1 ticked")).toBeInTheDocument();
+});
+
+test("Scan shows every food found and adds only the ticked ones", async () => {
+  global.URL.createObjectURL = () => "blob:photo";
+  mockFetch({
+    "GET /vision/info": { available: true, metrics: null },
+    "POST /vision/scan": { items: [
+      { label: "apple", count: 2, confidence: 0.95, alternatives: ["pear"], boxes: [[0, 0, 0.2, 0.2], [0.5, 0.5, 0.2, 0.2]] },
+      { label: "carrot", count: 1, confidence: 0.9, alternatives: [], boxes: [[0.3, 0.3, 0.1, 0.1]] },
+      { label: "lime", count: 1, confidence: 0.2, alternatives: ["lemon"], boxes: [[0.7, 0.1, 0.1, 0.1]] },
+    ] },
+    "POST /pantry": { id: 1 },
+  });
+  const { container } = wrap(<Scan />);
+  fireEvent.change(screen.getByLabelText("Choose a food photo"), { target: { files: [new File(["x"], "x.jpg")] } });
+  expect(await screen.findByText("Found 3 foods")).toBeInTheDocument();
+  expect(container.querySelectorAll(".scan-box")).toHaveLength(4);      // 2 apples + carrot + lime
+  expect(screen.getByLabelText("add lime")).not.toBeChecked();          // the unsure one starts unticked
+  fireEvent.change(screen.getByLabelText("name of food 2"), { target: { value: "parsnip" } });  // fix a wrong name
+  fireEvent.click(screen.getByText("Add 2 to pantry"));
+  expect(await screen.findByText(/Added 2 foods/)).toBeInTheDocument();
+  const sent = global.fetch.mock.calls.filter(([u, o]) => u.endsWith("/pantry") && o.method === "POST").map(([, o]) => JSON.parse(o.body));
+  expect(sent.map((b) => [b.name, b.quantity])).toEqual([["apple", 2], ["parsnip", 1]]);
 });
